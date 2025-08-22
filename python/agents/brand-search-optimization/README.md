@@ -1,5 +1,7 @@
 # Brand Search Optimization - Web Browser Agent for Search Optimization
 
+[![YouTube](https://img.shields.io/badge/Watch-%23FF0000.svg?style=for-the-badge&logo=YouTube&logoColor=white)](https://youtu.be/hPzjkQFV5yI?si=EDJ7oVOrVNps73W-)
+
 ## Overview
 
 This agent is designed to enhance product data for retail websites. It generates keywords based on product data such as title, description, and attributes. It then visits a website, searches, and analyzes top results to provide suggestions for enriching product titles. This helps address issues like "Null & low recovery" or "Zero Results" searches by identifying gaps in product data. The agent can be extended to support enriching descriptions and attributes. Key tools it uses are: computer use and bigquery data connection.
