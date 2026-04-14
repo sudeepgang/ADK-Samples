@@ -60,17 +60,28 @@ deploy:
 		echo "Usage: make deploy NOTIFICATION_EMAIL=finance@example.com"; \
 		exit 1; \
 	fi
-	@echo "==> [1/3] Enabling required APIs..."
+	@echo "==> [1/4] Enabling required APIs..."
 	gcloud services enable \
 		artifactregistry.googleapis.com \
 		cloudbuild.googleapis.com \
 		--project=$(PROJECT_ID) --quiet
 	@echo ""
-	@echo "==> [2/3] Building container images (parallel)..."
+	@echo "==> [2/4] Setting up Artifact Registry and Cloud Build permissions..."
 	-gcloud artifacts repositories create expense-agent \
 		--repository-format=docker \
 		--location=$(REGION) \
 		--project=$(PROJECT_ID) 2>/dev/null
+	@PROJECT_NUMBER=$$(gcloud projects describe $(PROJECT_ID) --format='value(projectNumber)') && \
+		gcloud projects add-iam-policy-binding $(PROJECT_ID) \
+			--member="serviceAccount:$${PROJECT_NUMBER}-compute@developer.gserviceaccount.com" \
+			--role="roles/artifactregistry.writer" \
+			--quiet >/dev/null && \
+		gcloud projects add-iam-policy-binding $(PROJECT_ID) \
+			--member="serviceAccount:$${PROJECT_NUMBER}-compute@developer.gserviceaccount.com" \
+			--role="roles/storage.objectViewer" \
+			--quiet >/dev/null
+	@echo ""
+	@echo "==> [3/4] Building container images (parallel)..."
 	gcloud builds submit expense_agent/ \
 		--tag $(BACKEND_IMAGE) \
 		--project=$(PROJECT_ID) --quiet & \
@@ -79,7 +90,7 @@ deploy:
 		--project=$(PROJECT_ID) --quiet & \
 	wait
 	@echo ""
-	@echo "==> [2/3] Deploying infrastructure (Cloud Run, Pub/Sub, IAM, monitoring)..."
+	@echo "==> [4/4] Deploying infrastructure (Cloud Run, Pub/Sub, IAM, monitoring)..."
 	cd terraform && terraform init -input=false && terraform apply -auto-approve \
 		-var=project_id=$(PROJECT_ID) \
 		-var=region=$(REGION) \
@@ -89,7 +100,7 @@ deploy:
 		-var=frontend_image=$(FRONTEND_IMAGE) \
 		-var=notification_email=$(NOTIFICATION_EMAIL)
 	@echo ""
-	@echo "==> [3/3] Deployment complete!"
+	@echo "==> Deployment complete!"
 	@echo ""
 	@cd terraform && \
 		echo "  Backend:   $$(terraform output -raw backend_url)" && \

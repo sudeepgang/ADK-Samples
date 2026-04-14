@@ -16,6 +16,16 @@
 # IAM: Dedicated service accounts with least-privilege permissions.
 # ---------------------------------------------------------------------------
 
+# --- Backend → Vertex AI ---
+
+# The backend Cloud Run service uses the default compute SA.
+# Grant it Vertex AI User so it can call Gemini.
+resource "google_project_iam_member" "backend_vertex_ai" {
+  project = var.project_id
+  role    = "roles/aiplatform.user"
+  member  = "serviceAccount:${data.google_project.project.number}-compute@developer.gserviceaccount.com"
+}
+
 # --- Pub/Sub → Backend ---
 
 # Service account for Pub/Sub push to invoke the backend Cloud Run service.

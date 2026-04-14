@@ -1,13 +1,9 @@
 # Ambient Expense Agent
 
-An **ambient agent** that processes expense reports via Pub/Sub and
-routes them through an **ADK 2.0 graph-based workflow** with
-**human-in-the-loop (HITL) approval**:
-
-- **Under $100** — auto-approved immediately (function node).
-- **$100 or more** — sent to an LLM review agent that analyzes risk
-  factors and emits a structured alert, then **paused for manager
-  approval** via ADK 2.0's `RequestInput`.
+A production-ready **ambient agent** that processes expense reports arriving via
+Pub/Sub and routes them through an **ADK 2.0 graph-based workflow**. Low-value
+expenses are auto-approved instantly; high-value ones go through LLM risk
+analysis and **human-in-the-loop approval** before a decision is made.
 
 <table>
   <thead>
@@ -35,8 +31,6 @@ routes them through an **ADK 2.0 graph-based workflow** with
   </tbody>
 </table>
 
-## Agent Details
-
 | Attribute | Description |
 | :--- | :--- |
 | **Interaction Type** | Ambient (event-driven) with HITL approval |
@@ -44,24 +38,12 @@ routes them through an **ADK 2.0 graph-based workflow** with
 | **Agent Type** | ADK 2.0 Graph-based Workflow |
 | **Trigger Sources** | Pub/Sub push |
 
-## Architecture
+## How It Works
 
-### Infrastructure
-
-```
-                         ┌───────────────────────┐
-  Pub/Sub ──── OIDC ───► │ Backend (Cloud Run)   │
-                         │ ADK agent + triggers  │
-                         └───────────┬───────────┘
-                                     ▲
-                                     │ ID token
-                         ┌───────────┴───────────┐
-  Browser ──── IAP ────► │ Frontend (Cloud Run)  │
-                         │ Approval UI           │
-                         └───────────────────────┘
-```
-
-### Workflow
+The agent is built as an ADK 2.0 [`Workflow`](https://adk.dev/workflows/) with
+conditional routing. The $100 threshold lives in code, not in a prompt — only
+high-value expenses hit the LLM. See
+[`expense_agent/agent.py`](expense_agent/agent.py) for the full graph definition.
 
 ```
   Expense arrives (Pub/Sub)
@@ -83,27 +65,37 @@ routes them through an **ADK 2.0 graph-based workflow** with
              & takes action
 ```
 
-## How the Agent Works
+### Deployment Architecture
 
-The agent is a `Workflow` with conditional routing — the $100 threshold is code,
-not a prompt, and only high-value expenses hit the LLM. See
-`expense_agent/agent.py` for the full graph definition.
+The agent deploys as two Cloud Run services. The backend has no IAP so Pub/Sub
+can deliver messages via OIDC. The frontend is IAP-protected so only authorized
+managers can access the approval UI.
+
+```
+                         ┌───────────────────────┐
+  Pub/Sub ──── OIDC ───► │ Backend (Cloud Run)   │
+                         │ ADK agent + triggers  │
+                         └───────────┬───────────┘
+                                     ▲
+                                     │ ID token
+                         ┌───────────┴───────────┐
+  Browser ──── IAP ────► │ Frontend (Cloud Run)  │
+                         │ Approval UI           │
+                         └───────────────────────┘
+```
 
 ## Getting Started
 
-**Prerequisites:** **[Python 3.11+](https://www.python.org/downloads/)**, **[uv](https://github.com/astral-sh/uv)**
+**Prerequisites:** [Python 3.11+](https://www.python.org/downloads/), [uv](https://github.com/astral-sh/uv)
 
-> **Note:** This sample uses ADK 2.0 (alpha). Install with
-> `pip install google-adk --pre` or let `uv sync` handle it.
-
-#### Step 1: Clone Repository
+### 1. Clone the repository
 
 ```bash
 git clone https://github.com/google/adk-samples.git
 cd adk-samples/python/agents/ambient-expense-agent
 ```
 
-#### Step 2: Set Environment Variables
+### 2. Configure authentication
 
 Create a `.env` file in `expense_agent/` (see `expense_agent/.env.example`).
 
@@ -122,19 +114,21 @@ echo "GOOGLE_CLOUD_LOCATION=us-central1" >> expense_agent/.env
 gcloud auth application-default login
 ```
 
-#### Step 3: Install & Run
+### 3. Install and run
+
+Start the backend:
 
 ```bash
 make install && make dev
 ```
 
-In a separate terminal, start the frontend (approval UI):
+In a separate terminal, start the approval UI:
 
 ```bash
 make install-frontend && make dev-frontend
 ```
 
-#### Step 4: Test
+### 4. Try it out
 
 Open the ADK playground to interact with the agent directly:
 
@@ -144,7 +138,7 @@ make playground
 
 This starts the ADK web UI at `http://localhost:8501`.
 
-To test the full Pub/Sub trigger flow, send an expense in a third terminal:
+To test the full Pub/Sub trigger flow, send an expense in another terminal:
 
 ```bash
 curl -s http://localhost:8080/apps/expense_agent/trigger/pubsub \
@@ -160,10 +154,9 @@ at `http://localhost:8081/approval` to approve or reject it.
 
 ## Cloud Deployment
 
-Deploy both services and all infrastructure to Google Cloud with a single
-command.
+Deploy both services and all supporting infrastructure with a single command.
 
-**Prerequisites:** **[Google Cloud SDK](https://cloud.google.com/sdk/docs/install)**, **[Terraform](https://www.terraform.io/)**
+**Prerequisites:** [Google Cloud SDK](https://cloud.google.com/sdk/docs/install), [Terraform](https://www.terraform.io/)
 
 ```bash
 gcloud config set project YOUR_PROJECT_ID
@@ -178,25 +171,18 @@ Monitoring alerts, IAM, and IAP.
 > initial deployment. If you see a `403 Forbidden` when opening the
 > approval UI, wait a few minutes and refresh.
 
-#### Test the Deployed Agent
-
-Publish a test expense to the Pub/Sub topic:
+### Test the deployed agent
 
 ```bash
 make remote-test
 ```
 
-This publishes a $250 travel expense. The agent will:
+This publishes a $250 travel expense. The agent will route it to the review
+agent, analyze risk factors, email an alert to `NOTIFICATION_EMAIL`, and pause
+for human approval. Open the approval UI (URL printed by `make deploy`) to
+approve or reject.
 
-1. Route it to the **review agent** (>= $100)
-2. Analyze risk factors and emit a **structured alert log**
-3. Trigger a **Cloud Monitoring email** to `NOTIFICATION_EMAIL`
-4. Pause the workflow for **human approval**
-
-Open the approval UI (printed by `make deploy`) and click **Approve**
-or **Reject** to resume the workflow.
-
-#### Cleanup
+### Cleanup
 
 ```bash
 make clean NOTIFICATION_EMAIL=finance@example.com
@@ -208,11 +194,11 @@ make clean NOTIFICATION_EMAIL=finance@example.com
 | --- | --- |
 | **Approval threshold** | Change `review_threshold` in `expense_agent/config.py` |
 | **LLM model** | Change `model` in `expense_agent/config.py` |
-| **Expense schema** | Edit the `ExpenseData` Pydantic model |
-| **Review logic** | Edit the `review_agent` instruction |
+| **Expense schema** | Edit the `ExpenseData` Pydantic model in `expense_agent/agent.py` |
+| **Review logic** | Edit the `review_agent` instruction in `expense_agent/agent.py` |
 | **Approval UI** | Edit `frontend/static/approval.html` |
-| **Downstream actions** | Add nodes for Slack, databases, or notification systems |
-| **Multi-level routing** | Add more routes (e.g., `ESCALATE` for expenses > $1000) |
+| **Downstream actions** | Add workflow nodes for Slack, databases, or notifications |
+| **Multi-level routing** | Add routes (e.g., `ESCALATE` for expenses > $1000) |
 | **Notification channel** | Replace email with Slack, PagerDuty, or SMS in `terraform/monitoring.tf` ([docs](https://cloud.google.com/monitoring/support/notification-options)) |
 
 ## Troubleshooting

@@ -44,12 +44,13 @@ provider "google" {
 locals {
   # Enable required GCP APIs.
   required_apis = [
-    "run.googleapis.com",
+    "aiplatform.googleapis.com",
     "artifactregistry.googleapis.com",
     "cloudbuild.googleapis.com",
-    "pubsub.googleapis.com",
-    "monitoring.googleapis.com",
     "iap.googleapis.com",
+    "monitoring.googleapis.com",
+    "pubsub.googleapis.com",
+    "run.googleapis.com",
   ]
 }
 
