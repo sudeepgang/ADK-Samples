@@ -60,7 +60,13 @@ deploy:
 		echo "Usage: make deploy NOTIFICATION_EMAIL=finance@example.com"; \
 		exit 1; \
 	fi
-	@echo "==> [1/3] Building container images (parallel)..."
+	@echo "==> [1/3] Enabling required APIs..."
+	gcloud services enable \
+		artifactregistry.googleapis.com \
+		cloudbuild.googleapis.com \
+		--project=$(PROJECT_ID) --quiet
+	@echo ""
+	@echo "==> [2/3] Building container images (parallel)..."
 	-gcloud artifacts repositories create expense-agent \
 		--repository-format=docker \
 		--location=$(REGION) \

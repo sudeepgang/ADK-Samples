@@ -50,7 +50,7 @@ routes them through an **ADK 2.0 graph-based workflow** with
 Browser (IAP)              Pub/Sub (OIDC)
     │                           │
     ▼                           ▼
-┌──────────────────┐   ┌──────────────────────┐
+┌──────────────────┐   ┌───────────────────────┐
 │ Frontend (CR)    │   │ Backend (CR)          │
 │ expense-approval │   │ ambient-expense-agent │
 │ IAP-protected    │──►│ No IAP                │
@@ -114,23 +114,20 @@ cd adk-samples/python/agents/ambient-expense-agent
 
 Create a `.env` file in `expense_agent/` (see `expense_agent/.env.example`).
 
-**Google AI Studio (recommended)** — get an **[API key](https://aistudio.google.com/app/apikey)**:
+**Option A: [Google AI Studio](https://aistudio.google.com/app/apikey)**
 
 ```bash
 echo "GOOGLE_API_KEY=YOUR_AI_STUDIO_API_KEY" >> expense_agent/.env
 ```
 
-<details>
-<summary><strong>Using Vertex AI instead?</strong></summary>
+**Option B: [Google Cloud Vertex AI](https://cloud.google.com/vertex-ai)**
 
 ```bash
 echo "GOOGLE_GENAI_USE_VERTEXAI=TRUE" >> expense_agent/.env
 echo "GOOGLE_CLOUD_PROJECT=YOUR_PROJECT_ID" >> expense_agent/.env
 echo "GOOGLE_CLOUD_LOCATION=us-central1" >> expense_agent/.env
+gcloud auth application-default login
 ```
-
-Make sure you're authenticated: `gcloud auth application-default login`
-</details>
 
 #### Step 3: Install & Run
 
