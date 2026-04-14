@@ -22,7 +22,7 @@ routes them through an **ADK 2.0 graph-based workflow** with
     </tr>
     <tr>
       <td>📡</td>
-      <td><strong>Ambient & Event-Driven:</strong> No user interaction to start — expenses arrive via <a href="https://cloud.google.com/pubsub">Pub/Sub</a> triggers and are processed automatically.</td>
+      <td><strong>Ambient & Event-Driven:</strong> Listens for expense events via <a href="https://cloud.google.com/pubsub">Pub/Sub</a> triggers and processes them automatically in the background.</td>
     </tr>
     <tr>
       <td>✋</td>
