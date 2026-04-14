@@ -1,0 +1,141 @@
+PROJECT_ID ?= $(shell gcloud config get-value project 2>/dev/null)
+REGION ?= us-central1
+BACKEND_SERVICE ?= ambient-expense-agent
+FRONTEND_SERVICE ?= expense-approval-ui
+NOTIFICATION_EMAIL ?=
+REGISTRY = $(REGION)-docker.pkg.dev/$(PROJECT_ID)/expense-agent
+BACKEND_IMAGE = $(REGISTRY)/backend
+FRONTEND_IMAGE = $(REGISTRY)/frontend
+
+# ---------------------------------------------------------------------------
+# Local development
+# ---------------------------------------------------------------------------
+
+install:
+	cd expense_agent && \
+		command -v uv >/dev/null 2>&1 || { echo "uv is not installed. Installing uv..."; curl -LsSf https://astral.sh/uv/0.6.12/install.sh | sh; source $$HOME/.local/bin/env; } && \
+		uv sync
+
+install-frontend:
+	cd frontend && \
+		command -v uv >/dev/null 2>&1 || { echo "uv is not installed. Installing uv..."; curl -LsSf https://astral.sh/uv/0.6.12/install.sh | sh; source $$HOME/.local/bin/env; } && \
+		uv sync
+
+dev:
+	cd expense_agent && uv run python fast_api_app.py
+
+dev-frontend:
+	cd frontend && BACKEND_URL=http://localhost:8080 uv run python main.py
+
+playground:
+	cd expense_agent && uv run adk web --port 8501
+
+test:
+	cd expense_agent && uv run python -m pytest tests/ -xvs
+
+lint:
+	cd expense_agent && \
+		uv run codespell . && \
+		uv run ruff check . --fix && \
+		uv run ruff format . && \
+		uv run mypy .
+
+# ---------------------------------------------------------------------------
+# Cloud deployment (one command)
+#
+#   make infra NOTIFICATION_EMAIL=finance@example.com
+#
+# Builds container images, then deploys everything via Terraform:
+# Cloud Run services, Pub/Sub, IAM, Cloud Scheduler, Cloud Monitoring.
+# ---------------------------------------------------------------------------
+
+infra:
+	@if [ -z "$(PROJECT_ID)" ]; then \
+		echo "Error: PROJECT_ID is not set."; \
+		echo "Run: gcloud config set project <your-project-id>"; \
+		exit 1; \
+	fi
+	@if [ -z "$(NOTIFICATION_EMAIL)" ]; then \
+		echo "Error: NOTIFICATION_EMAIL is required."; \
+		echo "Usage: make infra NOTIFICATION_EMAIL=finance@example.com"; \
+		exit 1; \
+	fi
+	@echo "==> [1/3] Building container images (parallel)..."
+	-gcloud artifacts repositories create expense-agent \
+		--repository-format=docker \
+		--location=$(REGION) \
+		--project=$(PROJECT_ID) 2>/dev/null
+	gcloud builds submit expense_agent/ \
+		--tag $(BACKEND_IMAGE) \
+		--project=$(PROJECT_ID) --quiet & \
+	gcloud builds submit frontend/ \
+		--tag $(FRONTEND_IMAGE) \
+		--project=$(PROJECT_ID) --quiet & \
+	wait
+	@echo ""
+	@echo "==> [2/3] Deploying infrastructure (Cloud Run, Pub/Sub, IAM, monitoring)..."
+	cd terraform && terraform init -input=false && terraform apply -auto-approve \
+		-var=project_id=$(PROJECT_ID) \
+		-var=region=$(REGION) \
+		-var=backend_service_name=$(BACKEND_SERVICE) \
+		-var=frontend_service_name=$(FRONTEND_SERVICE) \
+		-var=backend_image=$(BACKEND_IMAGE) \
+		-var=frontend_image=$(FRONTEND_IMAGE) \
+		-var=notification_email=$(NOTIFICATION_EMAIL)
+	@echo ""
+	@echo "==> [3/3] Deployment complete!"
+	@echo ""
+	@cd terraform && \
+		echo "  Backend:   $$(terraform output -raw backend_url)" && \
+		echo "  Frontend:  $$(terraform output -raw frontend_url)" && \
+		echo "  Approval:  $$(terraform output -raw frontend_url)/approval" && \
+		echo "  Topic:     expense-reports" && \
+		echo "  Scheduler: expense-daily-summary (daily 8:00 UTC)" && \
+		echo "  Alerts:    Expenses >= $$100 -> $(NOTIFICATION_EMAIL)"
+
+remote-test:
+	@if [ -z "$(PROJECT_ID)" ]; then \
+		echo "Error: PROJECT_ID is not set."; \
+		echo "Run: gcloud config set project <your-project-id>"; \
+		exit 1; \
+	fi
+	@echo "Publishing test expense (>= $$100, requires review)..."
+	gcloud pubsub topics publish expense-reports \
+		--project=$(PROJECT_ID) \
+		--message='{"amount":250.00,"submitter":"alice@company.com","category":"travel","description":"Flight to NYC for client meeting","date":"2026-04-10"}' \
+		--attribute=source=make-test
+	@echo ""
+	@echo "Check Cloud Logging for results:"
+	@echo "  gcloud logging read 'resource.type=cloud_run_revision AND resource.labels.service_name=$(BACKEND_SERVICE)' --project=$(PROJECT_ID) --limit=5 --format='table(timestamp, textPayload)'"
+
+clean:
+	@if [ -z "$(PROJECT_ID)" ]; then \
+		echo "Error: PROJECT_ID is not set."; \
+		echo "Run: gcloud config set project <your-project-id>"; \
+		exit 1; \
+	fi
+	@if [ -z "$(NOTIFICATION_EMAIL)" ]; then \
+		echo "Error: NOTIFICATION_EMAIL is required (needed for terraform destroy)."; \
+		echo "Usage: make clean NOTIFICATION_EMAIL=finance@example.com"; \
+		exit 1; \
+	fi
+	@echo "==> Tearing down all infrastructure..."
+	cd terraform && terraform destroy -auto-approve \
+		-var=project_id=$(PROJECT_ID) \
+		-var=region=$(REGION) \
+		-var=backend_service_name=$(BACKEND_SERVICE) \
+		-var=frontend_service_name=$(FRONTEND_SERVICE) \
+		-var=backend_image=$(BACKEND_IMAGE) \
+		-var=frontend_image=$(FRONTEND_IMAGE) \
+		-var=notification_email=$(NOTIFICATION_EMAIL) \
+	|| (echo "Note: if the log metric fails to delete, wait 60s and re-run." && \
+		echo "This is a known GCP race condition between alert policies and metrics." && \
+		cd terraform && terraform destroy -auto-approve \
+			-var=project_id=$(PROJECT_ID) \
+			-var=region=$(REGION) \
+			-var=backend_service_name=$(BACKEND_SERVICE) \
+			-var=frontend_service_name=$(FRONTEND_SERVICE) \
+			-var=backend_image=$(BACKEND_IMAGE) \
+			-var=frontend_image=$(FRONTEND_IMAGE) \
+			-var=notification_email=$(NOTIFICATION_EMAIL))
+	@echo "Cleanup complete."
