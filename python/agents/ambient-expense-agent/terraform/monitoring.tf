@@ -76,7 +76,18 @@ resource "google_monitoring_alert_policy" "expense_reviews" {
   ]
 
   documentation {
-    content   = "The expense agent flagged one or more expenses (>= $100) for review.\n\n**[Open Approval UI](${google_cloud_run_v2_service.frontend.uri}/approval)** to approve or reject pending expenses.\n\nCheck [Cloud Logging](https://console.cloud.google.com/logs?project=${var.project_id}) for details."
+    content   = <<-EOT
+## Expense Review Required
+
+One or more expenses of **$$100 or more** have been flagged for review by the ambient expense agent.
+
+### What to do
+
+1. **[Open the Approval UI](${google_cloud_run_v2_service.frontend.uri}/approval)** to review pending expenses
+2. Check the amount, submitter, category, and the LLM's risk assessment
+3. Click **Approve** or **Reject** — the agent will log your decision and resume the workflow
+
+EOT
     mime_type = "text/markdown"
   }
 
