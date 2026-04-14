@@ -200,6 +200,7 @@ make clean NOTIFICATION_EMAIL=finance@example.com
 | **Downstream actions** | Add workflow nodes for Slack, databases, or notifications |
 | **Multi-level routing** | Add routes (e.g., `ESCALATE` for expenses > $1000) |
 | **Notification channel** | Replace email with Slack, PagerDuty, or SMS in `terraform/monitoring.tf` ([docs](https://cloud.google.com/monitoring/support/notification-options)) |
+| **Email content** | The alert email uses a static template. To include dynamic expense data (amount, submitter) in the email, switch from log-based metrics to [custom metrics with template variables](https://cloud.google.com/monitoring/alerts/doc-variables) |
 
 ## Troubleshooting
 
