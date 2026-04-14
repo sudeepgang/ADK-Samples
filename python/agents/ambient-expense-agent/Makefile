@@ -46,7 +46,7 @@ lint:
 #   make deploy NOTIFICATION_EMAIL=finance@example.com
 #
 # Builds container images, then deploys everything via Terraform:
-# Cloud Run services, Pub/Sub, IAM, Cloud Scheduler, Cloud Monitoring.
+# Cloud Run services, Pub/Sub, IAM, Cloud Monitoring.
 # ---------------------------------------------------------------------------
 
 deploy:
@@ -96,7 +96,6 @@ deploy:
 		echo "  Frontend:  $$(terraform output -raw frontend_url)" && \
 		echo "  Approval:  $$(terraform output -raw frontend_url)/approval" && \
 		echo "  Topic:     expense-reports" && \
-		echo "  Scheduler: expense-daily-summary (daily 8:00 UTC)" && \
 		echo "  Alerts:    Expenses >= $$100 -> $(NOTIFICATION_EMAIL)"
 
 remote-test:

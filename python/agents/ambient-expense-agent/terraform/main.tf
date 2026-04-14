@@ -17,7 +17,7 @@
 #
 # This provisions the GCP resources needed for the ambient expense
 # agent: two Cloud Run services (backend + approval UI frontend),
-# Pub/Sub triggers, Cloud Scheduler, monitoring, and IAM.
+# Pub/Sub triggers, monitoring, and IAM.
 # ---------------------------------------------------------------------------
 
 terraform {
@@ -48,7 +48,6 @@ locals {
     "artifactregistry.googleapis.com",
     "cloudbuild.googleapis.com",
     "pubsub.googleapis.com",
-    "cloudscheduler.googleapis.com",
     "monitoring.googleapis.com",
     "iap.googleapis.com",
   ]

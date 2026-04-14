@@ -30,7 +30,7 @@ routes them through an **ADK 2.0 graph-based workflow** with
     </tr>
     <tr>
       <td>☁️</td>
-      <td><strong>Production-Ready Deployment:</strong> One-command <a href="https://www.terraform.io/">Terraform</a> setup — two <a href="https://cloud.google.com/run">Cloud Run</a> services, Pub/Sub, Cloud Scheduler, Cloud Monitoring alerts, IAM, and <a href="https://cloud.google.com/iap">IAP</a>.</td>
+      <td><strong>Production-Ready Deployment:</strong> One-command <a href="https://www.terraform.io/">Terraform</a> setup — two <a href="https://cloud.google.com/run">Cloud Run</a> services, Pub/Sub, Cloud Monitoring alerts, IAM, and <a href="https://cloud.google.com/iap">IAP</a>.</td>
     </tr>
   </tbody>
 </table>
@@ -42,52 +42,45 @@ routes them through an **ADK 2.0 graph-based workflow** with
 | **Interaction Type** | Ambient (event-driven) with HITL approval |
 | **Complexity** | Intermediate |
 | **Agent Type** | ADK 2.0 Graph-based Workflow |
-| **Trigger Sources** | Pub/Sub push, Cloud Scheduler (cron) |
+| **Trigger Sources** | Pub/Sub push |
 
 ## Architecture
 
+### Infrastructure
+
 ```
-Browser (IAP)              Pub/Sub (OIDC)
-    │                           │
-    ▼                           ▼
-┌──────────────────┐   ┌───────────────────────┐
-│ Frontend (CR)    │   │ Backend (CR)          │
-│ expense-approval │   │ ambient-expense-agent │
-│ IAP-protected    │──►│ No IAP                │
-│ Serves HTML      │   │ ADK agent + triggers  │
-│ Queries ADK      │   │ /apps/.../sessions    │
-│ session APIs     │   │ /run (resume HITL)    │
-└──────────────────┘   └──────────┬────────────┘
-                                  │
-                  ┌───────────────┴───────────────┐
-                  │      parse_expense_email      │
-                  └───────────────┬───────────────┘
-                                  │
-                  ┌───────────────┴───────────────────────┐
-                  │           route_by_amount             │
-                  └──────┬───────────────────────┬────────┘
-                         │                       │
-                  < $100 │                       │ >= $100
-                         ▼                       ▼
-                ┌──────────────┐     ┌──────────────────┐
-                │ auto_approve │     │   review_agent   │
-                │ (log + done) │     │  (LLM + alert)   │
-                └──────────────┘     └──────────────────┘
-                                               │
-                                      ┌────────┴──────────┐
-                                      │ request_approval  │
-                                      │ (HITL — pauses    │
-                                      │  for manager)     │
-                                      └────────┬──────────┘
-                                               │
-                                  ┌────────────┴──────────────┐
-                                  │  Approval UI / POST /run  │
-                                  └────────────┬──────────────┘
-                                               │
-                                      ┌────────┴──────────┐
-                                      │ process_decision  │
-                                      │ (log outcome)     │
-                                      └───────────────────┘
+                         ┌───────────────────────┐
+  Pub/Sub ──── OIDC ───► │ Backend (Cloud Run)   │
+                         │ ADK agent + triggers  │
+                         └───────────┬───────────┘
+                                     ▲
+                                     │ ID token
+                         ┌───────────┴───────────┐
+  Browser ──── IAP ────► │ Frontend (Cloud Run)  │
+                         │ Approval UI           │
+                         └───────────────────────┘
+```
+
+### Workflow
+
+```
+  Expense arrives (Pub/Sub)
+            │
+     parse & extract data
+            │
+      route by amount
+       │          │
+   < $100       >= $100
+       │          │
+  auto-approve   LLM reviews risk
+   (done)        & emails alert
+                  │
+            manager approves
+             or rejects
+             (approval UI)
+                  │
+            agent logs decision
+             & takes action
 ```
 
 ## How the Agent Works
@@ -179,7 +172,7 @@ make deploy NOTIFICATION_EMAIL=finance@example.com
 
 This builds container images (in parallel) and deploys everything via
 Terraform: two Cloud Run services, Pub/Sub (with dead-letter), Cloud
-Scheduler (daily 8:00 UTC), Cloud Monitoring alerts, IAM, and IAP.
+Monitoring alerts, IAM, and IAP.
 
 > **Note:** IAP can take **5–10 minutes** to fully propagate after the
 > initial deployment. If you see a `403 Forbidden` when opening the
@@ -220,7 +213,6 @@ make clean NOTIFICATION_EMAIL=finance@example.com
 | **Approval UI** | Edit `frontend/static/approval.html` |
 | **Downstream actions** | Add nodes for Slack, databases, or notification systems |
 | **Multi-level routing** | Add more routes (e.g., `ESCALATE` for expenses > $1000) |
-| **Schedule** | Edit `schedule` in `terraform/scheduler.tf` |
 | **Notification channel** | Replace email with Slack, PagerDuty, or SMS in `terraform/monitoring.tf` ([docs](https://cloud.google.com/monitoring/support/notification-options)) |
 
 ## Troubleshooting
