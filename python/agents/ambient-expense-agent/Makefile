@@ -128,8 +128,9 @@ clean:
 		-var=backend_image=$(BACKEND_IMAGE) \
 		-var=frontend_image=$(FRONTEND_IMAGE) \
 		-var=notification_email=$(NOTIFICATION_EMAIL) \
-	|| (echo "Note: if the log metric fails to delete, wait 60s and re-run." && \
-		echo "This is a known GCP race condition between alert policies and metrics." && \
+	|| (echo "" && \
+		echo "Retrying in 60s (GCP needs time to propagate alert policy deletion)..." && \
+		sleep 60 && \
 		cd terraform && terraform destroy -auto-approve \
 			-var=project_id=$(PROJECT_ID) \
 			-var=region=$(REGION) \
