@@ -103,20 +103,7 @@ not a prompt, and only high-value expenses hit the LLM. See
 > **Note:** This sample uses ADK 2.0 (alpha). Install with
 > `pip install google-adk --pre` or let `uv sync` handle it.
 
-You have two options to get started. Choose the one that best fits your setup:
-
-*   A. **[Google AI Studio (Recommended)](#a-google-ai-studio-recommended)**: The quickest way to get started using a **Google AI Studio API key**. This method involves cloning the sample repository.
-*   B. **[Google Cloud Vertex AI](#b-google-cloud-vertex-ai)**: Choose this path if you want to use an existing **Google Cloud project** for authentication and deployment.
-
----
-
-### A. Google AI Studio (Recommended)
-
-You'll need a **[Google AI Studio API Key](https://aistudio.google.com/app/apikey)**.
-
 #### Step 1: Clone Repository
-
-Clone the repository and `cd` into the project directory.
 
 ```bash
 git clone https://github.com/google/adk-samples.git
@@ -125,22 +112,33 @@ cd adk-samples/python/agents/ambient-expense-agent
 
 #### Step 2: Set Environment Variables
 
-Create a `.env` file in the `expense_agent/` directory with your API key
-(see `expense_agent/.env.example` for reference):
+Create a `.env` file in `expense_agent/` (see `expense_agent/.env.example`).
+
+**Google AI Studio (recommended)** — get an **[API key](https://aistudio.google.com/app/apikey)**:
 
 ```bash
 echo "GOOGLE_API_KEY=YOUR_AI_STUDIO_API_KEY" >> expense_agent/.env
 ```
 
-#### Step 3: Install & Run
+<details>
+<summary><strong>Using Vertex AI instead?</strong></summary>
 
-Install the backend and start the server:
+```bash
+echo "GOOGLE_GENAI_USE_VERTEXAI=TRUE" >> expense_agent/.env
+echo "GOOGLE_CLOUD_PROJECT=YOUR_PROJECT_ID" >> expense_agent/.env
+echo "GOOGLE_CLOUD_LOCATION=us-central1" >> expense_agent/.env
+```
+
+Make sure you're authenticated: `gcloud auth application-default login`
+</details>
+
+#### Step 3: Install & Run
 
 ```bash
 make install && make dev
 ```
 
-In a separate terminal, install and start the frontend (approval UI):
+In a separate terminal, start the frontend (approval UI):
 
 ```bash
 make install-frontend && make dev-frontend
@@ -169,31 +167,6 @@ at `http://localhost:8081/approval` to approve or reject it.
 
 > **Tip:** Expenses under $100 are auto-approved — change `amount` to
 > `45` to test that path.
-
----
-
-### B. Google Cloud Vertex AI
-
-<details>
-<summary>Using the cloned repository with Vertex AI</summary>
-
-If you've already cloned the repository (as in Option A) and want to use
-Vertex AI instead of AI Studio, create a `.env` file with:
-
-```bash
-echo "GOOGLE_GENAI_USE_VERTEXAI=TRUE" >> expense_agent/.env
-echo "GOOGLE_CLOUD_PROJECT=YOUR_PROJECT_ID" >> expense_agent/.env
-echo "GOOGLE_CLOUD_LOCATION=us-central1" >> expense_agent/.env
-```
-
-Make sure you're authenticated with Google Cloud:
-
-```bash
-gcloud auth application-default login
-```
-
-Then run `make install && make dev` to start the backend.
-</details>
 
 ## Cloud Deployment
 
