@@ -75,10 +75,6 @@ resource "google_monitoring_alert_policy" "expense_reviews" {
     google_monitoring_notification_channel.email.id
   ]
 
-  alert_strategy {
-    auto_close = "1800s"
-  }
-
   documentation {
     content   = "The expense agent flagged one or more expenses (>= $100) for review.\n\n**[Open Approval UI](${google_cloud_run_v2_service.frontend.uri}/approval)** to approve or reject pending expenses.\n\nCheck [Cloud Logging](https://console.cloud.google.com/logs?project=${var.project_id}) for details."
     mime_type = "text/markdown"

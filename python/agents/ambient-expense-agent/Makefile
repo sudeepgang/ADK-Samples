@@ -43,13 +43,13 @@ lint:
 # ---------------------------------------------------------------------------
 # Cloud deployment (one command)
 #
-#   make infra NOTIFICATION_EMAIL=finance@example.com
+#   make deploy NOTIFICATION_EMAIL=finance@example.com
 #
 # Builds container images, then deploys everything via Terraform:
 # Cloud Run services, Pub/Sub, IAM, Cloud Scheduler, Cloud Monitoring.
 # ---------------------------------------------------------------------------
 
-infra:
+deploy:
 	@if [ -z "$(PROJECT_ID)" ]; then \
 		echo "Error: PROJECT_ID is not set."; \
 		echo "Run: gcloud config set project <your-project-id>"; \
@@ -57,7 +57,7 @@ infra:
 	fi
 	@if [ -z "$(NOTIFICATION_EMAIL)" ]; then \
 		echo "Error: NOTIFICATION_EMAIL is required."; \
-		echo "Usage: make infra NOTIFICATION_EMAIL=finance@example.com"; \
+		echo "Usage: make deploy NOTIFICATION_EMAIL=finance@example.com"; \
 		exit 1; \
 	fi
 	@echo "==> [1/3] Building container images (parallel)..."

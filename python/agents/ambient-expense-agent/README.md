@@ -9,15 +9,40 @@ routes them through an **ADK 2.0 graph-based workflow** with
   factors and emits a structured alert, then **paused for manager
   approval** via ADK 2.0's `RequestInput`.
 
-A separate **approval UI** (frontend service) lets managers approve or
-reject flagged expenses. The workflow resumes automatically after the
-decision.
+<table>
+  <thead>
+    <tr>
+      <th colspan="2">Key Features</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>🔄</td>
+      <td><strong>ADK 2.0 Graph Workflow:</strong> Conditional routing with function nodes and LLM agents in the same graph — business rules stay in code, LLM handles judgment calls.</td>
+    </tr>
+    <tr>
+      <td>📡</td>
+      <td><strong>Ambient & Event-Driven:</strong> No user interaction to start — expenses arrive via <a href="https://cloud.google.com/pubsub">Pub/Sub</a> triggers and are processed automatically.</td>
+    </tr>
+    <tr>
+      <td>✋</td>
+      <td><strong>Human-in-the-Loop:</strong> High-value expenses pause the workflow with <code>RequestInput</code> until a manager approves or rejects via a dedicated approval UI.</td>
+    </tr>
+    <tr>
+      <td>☁️</td>
+      <td><strong>Production-Ready Deployment:</strong> One-command <a href="https://www.terraform.io/">Terraform</a> setup — two <a href="https://cloud.google.com/run">Cloud Run</a> services, Pub/Sub, Cloud Scheduler, Cloud Monitoring alerts, IAM, and <a href="https://cloud.google.com/iap">IAP</a>.</td>
+    </tr>
+  </tbody>
+</table>
 
-This sample demonstrates ADK 2.0's [graph-based workflows](https://adk.dev/workflows/)
-with conditional routing, function nodes, mixed agent/function graphs,
-and human-in-the-loop approval via `RequestInput`, deployed as two
-Cloud Run services: a backend (ADK agent + Pub/Sub triggers) and a
-frontend (approval UI, IAP-protected).
+## Agent Details
+
+| Attribute | Description |
+| :--- | :--- |
+| **Interaction Type** | Ambient (event-driven) with HITL approval |
+| **Complexity** | Intermediate |
+| **Agent Type** | ADK 2.0 Graph-based Workflow |
+| **Trigger Sources** | Pub/Sub push, Cloud Scheduler (cron) |
 
 ## Architecture
 
@@ -35,11 +60,11 @@ Browser (IAP)              Pub/Sub (OIDC)
 └──────────────────┘   └──────────┬────────────┘
                                   │
                   ┌───────────────┴───────────────┐
-                  │     parse_expense_email       │
+                  │      parse_expense_email      │
                   └───────────────┬───────────────┘
                                   │
                   ┌───────────────┴───────────────┐
-                  │       route_by_amount         │
+                  │        route_by_amount        │
                   └──────┬───────────────┬────────┘
                          │               │
                 < $100   │               │  >= $100
@@ -49,7 +74,7 @@ Browser (IAP)              Pub/Sub (OIDC)
                 │ (log + done)  │ │ (LLM + alert)│
                 └──────────────┘ └──────┬───────┘
                                         │
-                               ┌────────┴─────────┐
+                               ┌────────┴──────────┐
                                │ request_approval  │
                                │ (HITL — pauses    │
                                │  for manager)     │
@@ -59,11 +84,17 @@ Browser (IAP)              Pub/Sub (OIDC)
                           │  Approval UI / POST /run  │
                           └─────────────┬─────────────┘
                                         │
-                               ┌────────┴─────────┐
+                               ┌────────┴──────────┐
                                │ process_decision  │
                                │ (log outcome)     │
                                └───────────────────┘
 ```
+
+## How the Agent Works
+
+The agent is a `Workflow` with conditional routing — the $100 threshold is code,
+not a prompt, and only high-value expenses hit the LLM. See
+`expense_agent/agent.py` for the full graph definition.
 
 ## Getting Started
 
@@ -117,46 +148,27 @@ make install-frontend && make dev-frontend
 
 #### Step 4: Test
 
-In a third terminal, test **auto-approval** (expense under $100):
+Open the ADK playground to interact with the agent directly:
 
 ```bash
-curl -X POST http://localhost:8080/apps/expense_agent/trigger/pubsub \
-  -H "Content-Type: application/json" \
-  -d '{
-    "message": {
-      "data": "eyJhbW91bnQiOjQ1LjAwLCJzdWJtaXR0ZXIiOiJib2JAY29tcGFueS5jb20iLCJjYXRlZ29yeSI6Im1lYWxzIiwiZGVzY3JpcHRpb24iOiJUZWFtIGx1bmNoIiwiZGF0ZSI6IjIwMjYtMDQtMTIifQ==",
-      "attributes": {"source": "web-portal"}
-    },
-    "subscription": "test-sub"
-  }'
+make playground
 ```
 
-Then test **review + HITL approval** (expense >= $100):
+This starts the ADK web UI at `http://localhost:8501`.
+
+To test the full Pub/Sub trigger flow, send an expense in a third terminal:
 
 ```bash
-curl -X POST http://localhost:8080/apps/expense_agent/trigger/pubsub \
+curl -s http://localhost:8080/apps/expense_agent/trigger/pubsub \
   -H "Content-Type: application/json" \
-  -d '{
-    "message": {
-      "data": "eyJhbW91bnQiOjI1MC4wMCwic3VibWl0dGVyIjoiYWxpY2VAY29tcGFueS5jb20iLCJjYXRlZ29yeSI6InRyYXZlbCIsImRlc2NyaXB0aW9uIjoiRmxpZ2h0IHRvIE5ZQyBmb3IgY2xpZW50IG1lZXRpbmciLCJkYXRlIjoiMjAyNi0wNC0xMCJ9",
-      "attributes": {"source": "web-portal"}
-    },
-    "subscription": "test-sub"
-  }'
+  -d "{\"message\":{\"data\":\"$(echo '{"amount":250,"submitter":"alice@company.com","category":"travel","description":"Flight to NYC","date":"2026-04-10"}' | base64)\",\"attributes\":{\"source\":\"test\"}},\"subscription\":\"test-sub\"}"
 ```
 
-#### Step 5: Approve or Reject (HITL)
+This $250 expense triggers review + HITL approval. Open the approval UI
+at `http://localhost:8081/approval` to approve or reject it.
 
-For expenses >= $100, the workflow pauses and waits for human approval.
-Open the approval UI at:
-
-```
-http://localhost:8081/approval
-```
-
-You'll see pending expenses with their amount, submitter, and category.
-Click **Approve** or **Reject** — the workflow resumes and logs the
-manager's decision.
+> **Tip:** Expenses under $100 are auto-approved — change `amount` to
+> `45` to test that path.
 
 ---
 
@@ -192,25 +204,12 @@ command.
 
 ```bash
 gcloud config set project YOUR_PROJECT_ID
-make infra NOTIFICATION_EMAIL=finance@example.com
+make deploy NOTIFICATION_EMAIL=finance@example.com
 ```
 
-This single command:
-
-1. Builds container images via Cloud Build (in parallel)
-2. Deploys everything via Terraform: Cloud Run services, Pub/Sub,
-   IAM, Cloud Scheduler, Cloud Monitoring, and IAP
-
-| Resource | Purpose |
-| --- | --- |
-| `expense-reports` topic | Receives expense report messages |
-| `expense-reports-dead-letter` topic | Catches messages that fail after 5 attempts |
-| `expense-reports-push` subscription | Authenticated push to backend `/trigger/pubsub` |
-| `expense-daily-summary` scheduler job | Daily cron at 8:00 AM UTC |
-| `expense-agent-invoker` SA | Pub/Sub → backend invocation |
-| `approval-ui-invoker` SA | Frontend → backend invocation |
-| `expense-review-alerts` log metric | Counts expense review alerts from the agent |
-| `High-Value Expense Review` alert policy | Emails finance when an expense >= $100 arrives |
+This builds container images (in parallel) and deploys everything via
+Terraform: two Cloud Run services, Pub/Sub (with dead-letter), Cloud
+Scheduler (daily 8:00 UTC), Cloud Monitoring alerts, IAM, and IAP.
 
 > **Note:** IAP can take **5–10 minutes** to fully propagate after the
 > initial deployment. If you see a `403 Forbidden` when opening the
@@ -231,7 +230,7 @@ This publishes a $250 travel expense. The agent will:
 3. Trigger a **Cloud Monitoring email** to `NOTIFICATION_EMAIL`
 4. Pause the workflow for **human approval**
 
-Open the approval UI (printed by `make infra`) and click **Approve**
+Open the approval UI (printed by `make deploy`) and click **Approve**
 or **Reject** to resume the workflow.
 
 #### Cleanup
@@ -239,66 +238,6 @@ or **Reject** to resume the workflow.
 ```bash
 make clean NOTIFICATION_EMAIL=finance@example.com
 ```
-
-## Agent Details
-
-| Attribute | Description |
-| :--- | :--- |
-| **Interaction Type** | Ambient (event-driven) with HITL approval |
-| **Complexity** | Intermediate |
-| **Agent Type** | ADK 2.0 Graph-based Workflow |
-| **Components** | Function nodes: `parse_expense_email`, `route_by_amount`, `auto_approve`, `request_approval` (HITL), `process_decision`; LLM agent: `review_agent`; Tool: `emit_expense_alert` |
-| **Trigger Sources** | Pub/Sub push, Cloud Scheduler (cron) |
-| **Services** | Backend (ADK agent, no IAP) + Frontend (approval UI, IAP) |
-| **Infrastructure** | Terraform (Cloud Run, Pub/Sub, Cloud Scheduler, Cloud Monitoring, IAM) |
-
-## How the Agent Works
-
-**ADK 2.0 Graph-based Workflow:**
-
-The agent is built as a `Workflow` with conditional routing — not a single LLM
-agent making all decisions. The graph structure gives you deterministic control
-over the approval logic (the $100 threshold is code, not a prompt) while still
-using an LLM where judgment is needed (analyzing risk factors for high-value
-expenses).
-
-1. **`parse_expense_email`** — Function node that decodes the Pub/Sub payload
-   and extracts structured expense data (amount, submitter, category, etc.).
-
-2. **`route_by_amount`** — Function node that applies the $100 threshold and
-   returns a routing event (`AUTO_APPROVE` or `NEEDS_REVIEW`).
-
-3. **`auto_approve`** — Function node that logs the approval as a structured
-   JSON entry. No LLM needed.
-
-4. **`review_agent`** — LLM agent (Gemini 2.5 Flash) that analyzes high-value
-   expenses for risk factors (unusual categories, vague descriptions, round
-   amounts) and emits a structured alert log via the `emit_expense_alert` tool.
-
-5. **`request_approval`** — Generator node that yields a `RequestInput`,
-   pausing the workflow until a manager approves or rejects via the
-   approval UI or `POST /run`.
-
-6. **`process_decision`** — Function node that processes the manager's
-   decision and logs the outcome.
-
-**Why two services?**
-
-- The backend must NOT have IAP — Pub/Sub uses OIDC tokens for authenticated
-  push, and IAP would block those requests.
-- The frontend SHOULD have IAP — only authorized managers should access the
-  approval UI.
-- The frontend queries the backend's built-in ADK session APIs to find
-  pending approvals, and proxies approval decisions to `POST /run` with
-  service-to-service authentication (ID tokens).
-
-**Why a graph workflow?**
-
-- The $100 threshold is a **business rule**, not a judgment call — it belongs in
-  code, not in a prompt.
-- Only expensive reports consume LLM tokens, keeping costs low.
-- The routing logic is **testable and auditable** — you can verify the threshold
-  without running the LLM.
 
 ## Customization
 
@@ -313,20 +252,6 @@ expenses).
 | **Multi-level routing** | Add more routes (e.g., `ESCALATE` for expenses > $1000) |
 | **Schedule** | Edit `schedule` in `terraform/scheduler.tf` |
 | **Notification channel** | Replace email with Slack, PagerDuty, or SMS in `terraform/monitoring.tf` ([docs](https://cloud.google.com/monitoring/support/notification-options)) |
-
-## Technologies Used
-
-| Component | Technology |
-| --- | --- |
-| **Agent framework** | [ADK 2.0](https://github.com/google/adk-python) (graph-based workflows) |
-| **LLM** | [Gemini](https://ai.google.dev/) |
-| **Backend** | [FastAPI](https://fastapi.tiangolo.com/) via ADK |
-| **Frontend** | [FastAPI](https://fastapi.tiangolo.com/) + vanilla HTML/JS |
-| **Triggers** | [Cloud Pub/Sub](https://cloud.google.com/pubsub), [Cloud Scheduler](https://cloud.google.com/scheduler) |
-| **Auth** | [Identity-Aware Proxy](https://cloud.google.com/iap) (frontend), OIDC (Pub/Sub → backend) |
-| **Alerting** | [Cloud Monitoring](https://cloud.google.com/monitoring) |
-| **Deployment** | [Cloud Run](https://cloud.google.com/run) (two services) |
-| **Infrastructure** | [Terraform](https://www.terraform.io/) |
 
 ## Troubleshooting
 
